@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  db:
+    build: ./dbtest
+    container_name: todo-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: adminraedchaabane
+      MYSQL_DATABASE: todo
+    ports:
+      - "3306:3306"  # Use standard port 3306 now that XAMPP is stopped
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./dbtest/init.sql:/docker-entrypoint-initdb.d/init.sql  # Explicit mount
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-padminraedchaabane"]
+      interval: 10s
+      timeout: 30s
+      retries: 15
+      start_period: 45s
+
+  backend:
+    build: ./server
+    container_name: todo-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - PORT=8080
+      - DB_HOST=db
+      - DB_USER=root
+      - DB_PASSWORD=adminraedchaabane
+      - DB_NAME=todo
+    ports:
+      - "8081:8080"  # Use 8081 to avoid Jenkins on 8080
+    volumes:
+      - ./server:/usr/src/app
+      - /usr/src/app/node_modules
+    # Add database connection retry logic
+    command: >
+      sh -c "
+        echo 'Waiting for database to be fully ready...' &&
+        sleep 20 &&
+        echo 'Starting backend...' &&
+        npm start
+      "
+
+volumes:
+  mysql_data:
