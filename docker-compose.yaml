@@ -1,6 +1,7 @@
 version: '3.8'
 
 services:
+  # ✅ KEEP EXISTING db service UNCHANGED
   db:
     build: ./dbtest
     container_name: todo-db
@@ -9,10 +10,10 @@ services:
       MYSQL_ROOT_PASSWORD: adminraedchaabane
       MYSQL_DATABASE: todo
     ports:
-      - "3306:3306"  # Use standard port 3306 now that XAMPP is stopped
+      - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./dbtest/init.sql:/docker-entrypoint-initdb.d/init.sql  # Explicit mount
+      - ./dbtest/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-padminraedchaabane"]
       interval: 10s
@@ -20,6 +21,7 @@ services:
       retries: 15
       start_period: 45s
 
+  # ✅ KEEP EXISTING backend service UNCHANGED
   backend:
     build: ./server
     container_name: todo-backend
@@ -34,11 +36,10 @@ services:
       - DB_PASSWORD=adminraedchaabane
       - DB_NAME=todo
     ports:
-      - "8081:8080"  # Use 8081 to avoid Jenkins on 8080
+      - "8081:8080"
     volumes:
       - ./server:/usr/src/app
       - /usr/src/app/node_modules
-    # Add database connection retry logic
     command: >
       sh -c "
         echo 'Waiting for database to be fully ready...' &&
@@ -46,6 +47,36 @@ services:
         echo 'Starting backend...' &&
         npm start
       "
+
+  # 🆕 ADD NEW client service
+  client:
+    build: ./client
+    container_name: todo-client
+    restart: unless-stopped
+    depends_on:
+      - backend  # Wait for backend to be ready
+    environment:
+      - REACT_APP_API_URL=http://nginx/api  # Will go through nginx proxy
+    # No ports exposed - internal only for nginx
+    # No volumes needed for production build
+
+  # 🆕 ADD NEW nginx service
+  nginx:
+    image: nginx:alpine
+    container_name: todo-nginx
+    restart: unless-stopped
+    depends_on:
+      - client
+      - backend
+    ports:
+      - "8082:80"  # Main entry point for the app
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   mysql_data:
